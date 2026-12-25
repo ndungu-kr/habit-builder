@@ -32,6 +32,10 @@ interface StreakState {
   isLoading: boolean;
   missedDayInfo: MissedDayInfo | null;
   pendingMilestone: PendingMilestone | null;
+  // Whether the most recent incrementStreak() actually banked a freeze.
+  // undefined means unknown: no increment yet this session, or the app restarted
+  // since one. Deliberately transient - this is not persisted to the database.
+  lastIncrementAddedFreeze: boolean | undefined;
   fetchStreak: () => Promise<void>;
   incrementStreak: () => Promise<string | null>;
   useFreeze: (dateFrozen: string) => Promise<string | null>;
@@ -65,6 +69,7 @@ export const useStreakStore = create<StreakState>((set, get) => ({
   isLoading: false,
   missedDayInfo: null,
   pendingMilestone: null,
+  lastIncrementAddedFreeze: undefined,
 
   fetchStreak: async () => {
     set({ isLoading: true });
@@ -94,7 +99,12 @@ export const useStreakStore = create<StreakState>((set, get) => ({
 
       let newFreezes = streak.freezes_available;
       let newFreezesEarned = streak.freezes_earned_total;
-      if (didEarnFreeze(newStreak) && newFreezes < 3) {
+
+      // didEarnFreeze() says a freeze was earned at this streak value; the 3-freeze
+      // cap decides whether it actually gets banked. Remember which happened, so an
+      // undo can roll back only a freeze that was really added.
+      const addedFreeze = didEarnFreeze(newStreak) && newFreezes < 3;
+      if (addedFreeze) {
         newFreezes += 1;
         newFreezesEarned += 1;
       }
@@ -114,7 +124,7 @@ export const useStreakStore = create<StreakState>((set, get) => ({
         .single();
 
       if (error) return error.message;
-      if (data) set({ streak: data });
+      if (data) set({ streak: data, lastIncrementAddedFreeze: addedFreeze });
 
       const milestone = getMilestoneReached(newStreak);
       if (milestone) {
@@ -128,7 +138,7 @@ export const useStreakStore = create<StreakState>((set, get) => ({
           pendingMilestone: {
             type: 'streak',
             count: milestone,
-            freezeEarned: didEarnFreeze(newStreak) && streak.freezes_available < 3,
+            freezeEarned: addedFreeze,
             freezeCount: newFreezes,
           },
         });
@@ -141,9 +151,9 @@ export const useStreakStore = create<StreakState>((set, get) => ({
   },
 
   // Undo today's streak increment - used when an undo drops us back below the criteria.
-  // Rolls back current_streak, and if this specific increment earned a milestone or
-  // freeze, rolls those back too. Longest_streak only rolls back if it equalled the
-  // pre-decrement current (meaning this increment was what set it).
+  // Rolls back current_streak, and if this specific increment hit a milestone or
+  // banked a freeze, rolls those back too. Longest_streak only rolls back if it
+  // equalled the pre-decrement current (meaning this increment was what set it).
   revertTodaysIncrement: async () => {
     try {
       const { streak } = get();
@@ -158,10 +168,15 @@ export const useStreakStore = create<StreakState>((set, get) => ({
         ? Math.max(0, streak.longest_streak - 1)
         : streak.longest_streak;
 
-      // Roll back freeze if this increment earned one
+      // Roll back the freeze only if this increment actually banked one.
+      // didEarnFreeze(oldStreak) alone is not enough: at the 3-freeze cap the
+      // increment is blocked from adding, so deducting here would take away a
+      // freeze the user never gained. undefined (the app restarted since the
+      // increment) is treated as "do not deduct", erring in the user's favour.
+      const { lastIncrementAddedFreeze } = get();
       let newFreezes = streak.freezes_available;
       let newFreezesEarned = streak.freezes_earned_total;
-      if (didEarnFreeze(oldStreak) && newFreezesEarned > 0) {
+      if (lastIncrementAddedFreeze === true && newFreezesEarned > 0) {
         newFreezes = Math.max(0, newFreezes - 1);
         newFreezesEarned = Math.max(0, newFreezesEarned - 1);
       }
@@ -181,7 +196,7 @@ export const useStreakStore = create<StreakState>((set, get) => ({
         .single();
 
       if (error) return error.message;
-      if (data) set({ streak: data });
+      if (data) set({ streak: data, lastIncrementAddedFreeze: undefined });
 
       // Roll back milestone if this increment hit one
       const milestone = getMilestoneReached(oldStreak);
