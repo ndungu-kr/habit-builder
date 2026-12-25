@@ -198,14 +198,30 @@ export const useStreakStore = create<StreakState>((set, get) => ({
       if (error) return error.message;
       if (data) set({ streak: data, lastIncrementAddedFreeze: undefined });
 
-      // Roll back milestone if this increment hit one
+      // Roll back milestone if this increment hit one.
+      // .select('id') so a real delete can be told apart from one that row-level
+      // security filtered to zero rows - PostgREST reports success either way, which
+      // is how the missing DELETE policy on streak_milestones went unnoticed (see
+      // migration 010). Logged rather than returned: the streak rollback above has
+      // already succeeded, and a stale milestone row is not worth failing the undo
+      // in the user's face.
       const milestone = getMilestoneReached(oldStreak);
       if (milestone) {
-        await supabase
+        const { data: removed, error: milestoneError } = await supabase
           .from('streak_milestones')
           .delete()
           .eq('user_id', streak.user_id)
-          .eq('streak_count', milestone);
+          .eq('streak_count', milestone)
+          .select('id');
+
+        if (milestoneError) {
+          console.error('[streaks.revertTodaysIncrement] milestone delete failed', milestoneError);
+        } else if (!removed || removed.length === 0) {
+          console.error(
+            `[streaks.revertTodaysIncrement] milestone ${milestone} was not removed - ` +
+            'check the DELETE policy on streak_milestones (migration 010)'
+          );
+        }
       }
       return null;
     } catch (e: any) {
