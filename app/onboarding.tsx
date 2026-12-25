@@ -12,6 +12,7 @@ import {
 import { useRouter } from 'expo-router';
 import * as SecureStore from 'expo-secure-store';
 import Svg, { Circle, Path, G } from 'react-native-svg';
+import { IconFlame, IconSnowflake } from '@/components/Icons';
 import { useTheme } from '@/providers/ThemeProvider';
 import { useProfileStore } from '@/stores/profileStore';
 import {
@@ -24,7 +25,7 @@ import { useAuthStore } from '@/stores/authStore';
 
 // ── Progress dots ──
 
-function OnbProgress({ current, total = 3 }: { current: number; total?: number }) {
+function OnbProgress({ current, total = 4 }: { current: number; total?: number }) {
   const { colors } = useTheme();
   return (
     <View style={styles.progressRow}>
@@ -583,6 +584,59 @@ function StepRhythm({ onFinish }: { onFinish: () => void }) {
   );
 }
 
+// ── Step 4: Streaks & Freezes ──
+
+function StepStreaks({ onFinish }: { onFinish: () => void }) {
+  const { colors } = useTheme();
+
+  return (
+    <View style={{ flex: 1 }}>
+      <View style={{ height: 50 }} />
+      <OnbProgress current={4} />
+
+      <View style={{ paddingHorizontal: 32, paddingTop: 36 }}>
+        <FadeInView delay={0}>
+          <Text style={[styles.eyebrow, { color: colors.accent }]}>Your streak</Text>
+        </FadeInView>
+        <FadeInView delay={150}>
+          <Text style={[styles.stepHeadline, { color: colors.textPrimary }]}>
+            Every day counts.
+          </Text>
+        </FadeInView>
+        <FadeInView delay={300}>
+          <Text style={[styles.stepBody, { color: colors.textSecondary }]}>
+            Show up for all your habits and your streak grows. If life gets in the way, a
+            freeze protects it - you'll get your first on Day 1, then earn another every 7
+            days. Up to 3 in the bank.
+          </Text>
+        </FadeInView>
+      </View>
+
+      {/* Visual: mock of the home screen top bar */}
+      <FadeInView delay={450}>
+        <View style={styles.streakPreviewWrap}>
+          <View style={[styles.streakBadgePreview, { backgroundColor: colors.accentSoft }]}>
+            <IconFlame size={20} color={colors.accent} />
+            <Text style={[styles.streakBadgePreviewNum, { color: colors.accent }]}>1</Text>
+          </View>
+          <View style={[styles.freezeBadgePreview, { borderColor: colors.border }]}>
+            <IconSnowflake size={13} color={colors.textSecondary} />
+            <Text style={[styles.freezeBadgePreviewText, { color: colors.textSecondary }]}>
+              1/3
+            </Text>
+          </View>
+        </View>
+      </FadeInView>
+
+      <View style={{ flex: 1 }} />
+
+      <OnbFooter>
+        <OnbCTA label="Got it" onPress={onFinish} />
+      </OnbFooter>
+    </View>
+  );
+}
+
 // ── Main onboarding controller ──
 
 export default function OnboardingScreen() {
@@ -591,7 +645,7 @@ export default function OnboardingScreen() {
   const { session } = useAuthStore();
   const { fetchProfile } = useProfileStore();
 
-  const [step, setStep] = useState<'welcome' | 'identity' | 'rhythm'>('welcome');
+  const [step, setStep] = useState<'welcome' | 'identity' | 'rhythm' | 'streaks'>('welcome');
   const [ready, setReady] = useState(false);
 
   // On mount: check if returning from create, or if existing user
@@ -642,7 +696,8 @@ export default function OnboardingScreen() {
           router.push('/create');
         }} />
       )}
-      {step === 'rhythm' && <StepRhythm onFinish={handleFinish} />}
+      {step === 'rhythm' && <StepRhythm onFinish={() => setStep('streaks')} />}
+      {step === 'streaks' && <StepStreaks onFinish={handleFinish} />}
     </View>
   );
 }
@@ -662,6 +717,39 @@ const styles = StyleSheet.create({
   progressDot: {
     height: 6,
     borderRadius: 999,
+  },
+  streakPreviewWrap: {
+    flexDirection: 'row',
+    justifyContent: 'center',
+    alignItems: 'center',
+    gap: 10,
+    paddingTop: 32,
+  },
+  streakBadgePreview: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    paddingVertical: 10,
+    paddingHorizontal: 16,
+    borderRadius: 999,
+  },
+  streakBadgePreviewNum: {
+    fontFamily: 'Nunito_800ExtraBold',
+    fontSize: 20,
+    letterSpacing: -0.4,
+  },
+  freezeBadgePreview: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
+    paddingVertical: 10,
+    paddingHorizontal: 14,
+    borderRadius: 999,
+    borderWidth: 1,
+  },
+  freezeBadgePreviewText: {
+    fontFamily: 'Nunito_700Bold',
+    fontSize: 13,
   },
 
   // CTAs

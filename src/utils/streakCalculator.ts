@@ -41,10 +41,12 @@ export function calculateMaxFreezes(currentStreak: number): number {
   return Math.min(3, Math.floor(currentStreak / 7));
 }
 
-// Check if a new freeze was earned at this streak value
-// Freezes are earned at streak multiples of 7 (7, 14, 21, etc.)
+// Check if a new freeze was earned at this streak value.
+// - Day 1 of any streak awards a grace freeze (also fires after a reset).
+// - Every subsequent multiple of 7 (7, 14, 21, ...) awards another.
+// The cap (max 3 banked) is enforced by the caller.
 export function didEarnFreeze(newStreak: number): boolean {
-  return newStreak > 0 && newStreak % 7 === 0;
+  return newStreak === 1 || (newStreak > 0 && newStreak % 7 === 0);
 }
 
 // Milestone thresholds for streaks and per-habit completions
