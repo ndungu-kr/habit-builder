@@ -2,6 +2,7 @@ import * as Notifications from 'expo-notifications';
 import { Platform } from 'react-native';
 import { supabase } from '@/lib/supabase';
 import { Habit, Profile, Weekday } from '@/types';
+import { useProfileStore } from '@/stores/profileStore';
 
 // Configure how notifications appear when app is in foreground
 Notifications.setNotificationHandler({
@@ -128,8 +129,19 @@ export async function scheduleAllNotifications(
   }
 }
 
-// Fire an immediate notification for a milestone
+// Fire an immediate notification for a milestone.
+// Honours the "Milestone celebrations" switch in settings. Only the notification is
+// suppressed - the in-app celebration screen still shows, because that is the reward
+// for the milestone rather than an interruption, and the setting's own sublabel says
+// "A push notification when you hit a milestone".
+// The check is deliberately before requestNotificationPermissions(), so a user who
+// turned this off is never prompted for permission just to be ignored.
 export async function sendMilestoneNotification(habitName: string, count: number, type: 'habit' | 'streak') {
+  // Suppress only when we positively know the setting is off. A profile that has not
+  // loaded yet falls through to sending, matching the column's default of TRUE.
+  const profile = useProfileStore.getState().profile;
+  if (profile && !profile.milestone_notifications_enabled) return;
+
   const hasPermission = await requestNotificationPermissions();
   if (!hasPermission) return;
 
