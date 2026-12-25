@@ -408,7 +408,12 @@ function PlusFAB({ onPress }: { onPress: () => void }) {
   );
 }
 
-let missedDayChecked = false;
+// Which local date the missed-day check has already run for. Keyed by date, not a
+// plain boolean: a boolean meant the check ran once per app process, so an app left
+// open across midnight never re-checked. "Yesterday" had moved on, but the flag was
+// still set, so a habit missed the previous day never surfaced the freeze decision.
+// Module scope rather than a ref, so switching tabs does not re-trigger it.
+let missedDayCheckedFor: string | null = null;
 
 export default function HomeScreen() {
   const { colors } = useTheme();
@@ -507,11 +512,16 @@ export default function HomeScreen() {
     }
   }, [profile, habits]);
 
-  // Check if yesterday had missed habits - redirect to missed day flow
-    useEffect(() => {
+  // Check if yesterday had missed habits - redirect to missed day flow.
+  // This effect re-fires on every refresh(), because fetchStreak() replaces the
+  // streak object, so returning from background after midnight is enough to run
+  // the new day's check. checkYesterdayMissed() has its own guards for a freeze
+  // already used or a streak already reset, so a repeat is harmless.
+  useEffect(() => {
     const check = async () => {
-      if (habits.length > 0 && streak && !missedDayChecked) {
-        missedDayChecked = true;
+      const today = todayLocal();
+      if (habits.length > 0 && streak && missedDayCheckedFor !== today) {
+        missedDayCheckedFor = today;
         const hasMissed = await checkYesterdayMissed(habits);
         if (hasMissed) {
           router.push('/missed-day');
