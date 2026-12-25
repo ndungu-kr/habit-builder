@@ -10,6 +10,7 @@ import { useJourneyStore } from '@/stores/journeyStore';
 import { useProfileStore } from '@/stores/profileStore';
 import { IconFlame, IconSnowflake } from '@/components/Icons';
 import Svg, { Path, Defs, LinearGradient, Stop } from 'react-native-svg';
+import { formatLocalDate } from '@/utils/date';
 
 // ── Section Header ──
 
@@ -270,10 +271,14 @@ function ActivityHeatmap() {
   const gridStart = new Date(today);
   gridStart.setDate(today.getDate() - todayDow - (12 * 7));
 
+  // Must use the same local-date formatting as journeyStore, which fills the cells
+  // with formatLocalDate(). toISOString() here gave the UTC date, so in timezones
+  // behind UTC a cell tapped late in the evening showed tomorrow's date next to
+  // today's data - the grid positions matched, only the printed label was off.
   const getCellDate = (weekIdx: number, dayIdx: number): string => {
     const d = new Date(gridStart);
     d.setDate(gridStart.getDate() + weekIdx * 7 + dayIdx);
-    return d.toISOString().split('T')[0];
+    return formatLocalDate(d);
   };
 
   const formatTooltipDate = (dateStr: string): string => {
