@@ -17,7 +17,7 @@ import { Image } from 'expo-image';
 import * as ImagePicker from 'expo-image-picker';
 import { useTheme } from '@/providers/ThemeProvider';
 import { useProfileStore } from '@/stores/profileStore';
-import { WHY_IMAGES_BUCKET, avatarPath } from '@/lib/storage';
+import { WHY_IMAGES_BUCKET, avatarPath, removeImages } from '@/lib/storage';
 import { useAuthStore } from '@/stores/authStore';
 import { supabase } from '@/lib/supabase';
 import Toast from 'react-native-toast-message';
@@ -85,6 +85,12 @@ export default function EditProfileScreen() {
 
     let newAvatarPath = profile?.avatar_path ?? null;
 
+    // Captured before the profile is updated, so the file the profile stops pointing
+    // at can be deleted afterwards. Covers both ways that happens: replacing the photo
+    // with a new one, and "Remove photo", which sets avatar_path to null. Without this
+    // every avatar change left its predecessor in the bucket forever.
+    const previousAvatarPath = profile?.avatar_path ?? null;
+
     if (avatarChanged && avatarUri) {
       try {
         const response = await fetch(avatarUri);
@@ -131,10 +137,22 @@ export default function EditProfileScreen() {
 
     const error = await updateProfile(updates);
     if (error) {
+      // A freshly uploaded avatar the profile never recorded is orphaned on the spot,
+      // so clean it up rather than leave a file nothing points at.
+      if (newAvatarPath && newAvatarPath !== previousAvatarPath) {
+        await removeImages([newAvatarPath]);
+      }
       Toast.show({ type: 'error', text1: 'Couldn\'t update profile', text2: error });
       setSaving(false);
       return;
     }
+    // Only after the update succeeds. Deleting first would strip the profile's own
+    // avatar if the write then failed. Best-effort: a failure here is logged inside
+    // removeImages() and must not turn a saved profile into an error for the user.
+    if (avatarChanged && previousAvatarPath && previousAvatarPath !== updates.avatar_path) {
+      await removeImages([previousAvatarPath]);
+    }
+
     Toast.show({ type: 'success', text1: 'Profile updated' });
     router.back();
   };

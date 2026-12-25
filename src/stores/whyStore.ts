@@ -3,7 +3,7 @@ import { supabase } from '@/lib/supabase';
 import { HabitWhy } from '@/types';
 import { File } from 'expo-file-system';
 import { manipulateAsync, SaveFormat } from 'expo-image-manipulator';
-import { WHY_IMAGES_BUCKET, whyImagePath, signImagePath, signImagePaths } from '@/lib/storage';
+import { WHY_IMAGES_BUCKET, whyImagePath, signImagePath, signImagePaths, removeImages } from '@/lib/storage';
 interface WhyState {
   whysByHabit: Record<string, HabitWhy[]>;
   // Storage path -> signed URL, refreshed on every fetch. Kept out of HabitWhy so
@@ -136,7 +136,12 @@ export const useWhyStore = create<WhyState>((set, get) => ({
         .select()
         .single();
 
-      if (error) return error.message;
+      if (error) {
+        // The upload already succeeded, so without this the file is orphaned the
+        // instant the insert fails - a file that no row will ever point at.
+        await removeImages([fileName]);
+        return error.message;
+      }
 
       if (data) {
         // Sign the new path straight away so the card renders without a refetch
@@ -184,10 +189,16 @@ export const useWhyStore = create<WhyState>((set, get) => ({
 
   deleteWhy: async (whyId, habitId) => {
     try {
+      const { whysByHabit } = get();
+      const imagePath = (whysByHabit[habitId] ?? []).find((w) => w.id === whyId)?.image_path;
+
       const { error } = await supabase.from('habit_whys').delete().eq('id', whyId);
       if (error) return error.message;
 
-      const { whysByHabit } = get();
+      // Row first, then the file. If the row delete fails we must not remove an image
+      // it still points at; a failed file delete only leaves a recoverable orphan.
+      await removeImages([imagePath]);
+
       const updated = (whysByHabit[habitId] ?? []).filter((w) => w.id !== whyId);
       set({
         whysByHabit: {

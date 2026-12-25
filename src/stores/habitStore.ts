@@ -2,6 +2,7 @@ import { create } from 'zustand';
 import { supabase } from '@/lib/supabase';
 import { Habit, ScheduleType, Weekday, GoalUnit } from '@/types';
 import { MAX_ACTIVE_HABITS } from '@/lib/constants';
+import { removeImages } from '@/lib/storage';
 
 interface NewHabit {
   name: string;
@@ -121,12 +122,22 @@ export const useHabitStore = create<HabitState>((set, get) => ({
 
   deleteHabit: async (id) => {
     try {
+      // Read the image paths BEFORE deleting. The habit_whys rows go with the habit
+      // via ON DELETE CASCADE, and once they are gone there is no way to work out
+      // which files belonged to it.
+      const { data: whys } = await supabase
+        .from('habit_whys')
+        .select('image_path')
+        .eq('habit_id', id);
+
       const { error } = await supabase
         .from('habits')
         .delete()
         .eq('id', id);
 
       if (error) return error.message;
+
+      await removeImages((whys ?? []).map((w: { image_path: string | null }) => w.image_path));
 
       await get().fetchHabits();
       return null;

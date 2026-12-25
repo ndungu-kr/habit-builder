@@ -22,6 +22,7 @@ import { Svg, Path, Circle, Rect, G } from 'react-native-svg';
 import { Image } from 'expo-image';
 import DateTimePicker from '@react-native-community/datetimepicker';
 import { MAX_ACTIVE_HABITS } from '@/lib/constants';
+import { removeImages } from '@/lib/storage';
 
 // ─── Inline icons (from handoff) ───
 
@@ -634,6 +635,27 @@ export default function SettingsScreen() {
     if (deleteConfirmText !== 'DELETE' || deletingAccount) return;
     setDeletingAccount(true);
     const userId = session?.user?.id;
+
+    // Remove the user's image files BEFORE deleting the account.
+    //
+    // It has to be this order: delete_user_account() removes the auth user, and after
+    // that there is neither a row left to find the paths from nor a dependable session
+    // to delete them with. Storage does not cascade from the database.
+    //
+    // The trade-off is deliberate. If the RPC then fails, the user has lost photos but
+    // kept their account - they are told, and can retry. Doing it the other way round
+    // risks leaving a deleted user's personal photos in storage indefinitely, which is
+    // the privacy problem this is meant to close. They have typed DELETE to reach this
+    // point, so removing the photos is precisely what they asked for.
+    //
+    // RLS scopes the select and the removal to their own files. Failure is logged
+    // inside removeImages() and deliberately not fatal - an orphan must not block
+    // account deletion.
+    const { data: whys } = await supabase.from('habit_whys').select('image_path');
+    await removeImages([
+      ...(whys ?? []).map((w: { image_path: string | null }) => w.image_path),
+      profile?.avatar_path,
+    ]);
 
     const { error } = await supabase.rpc('delete_user_account');
     if (error) {

@@ -27,6 +27,30 @@ export function avatarPath(userId: string): string {
   return `${userId}/avatar/${Date.now()}.jpg`;
 }
 
+// Remove objects from the bucket. Returns an error string, or null on success.
+//
+// Storage does not cascade from the database, so every delete path has to do this
+// explicitly - deleting a why row, a habit or an account otherwise leaves the files
+// behind. This was impossible before 013: the only DELETE policy required a
+// uid-prefixed path, and no app path had one, so remove() always matched nothing.
+//
+// Best-effort by design. Callers delete the database rows first and treat a storage
+// failure as something to log rather than something to fail the user's action over:
+// an orphaned file can be cleaned up later, a half-deleted habit cannot.
+export async function removeImages(
+  paths: (string | null | undefined)[]
+): Promise<string | null> {
+  const toRemove = Array.from(new Set(paths.filter((p): p is string => !!p)));
+  if (toRemove.length === 0) return null;
+
+  const { error } = await supabase.storage.from(WHY_IMAGES_BUCKET).remove(toRemove);
+  if (error) {
+    console.error('[storage.removeImages]', toRemove, error);
+    return error.message;
+  }
+  return null;
+}
+
 // Sign a single path. Returns null instead of throwing - a missing image should
 // leave a gap in the grid, not take the screen down.
 export async function signImagePath(path: string | null | undefined): Promise<string | null> {
