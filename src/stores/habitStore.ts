@@ -19,7 +19,11 @@ interface HabitState {
   isLoading: boolean;
   fetchHabits: () => Promise<void>;
   fetchArchivedHabits: () => Promise<void>;
-  addHabit: (habit: NewHabit) => Promise<string | null>;
+  // Returns the new habit's id as well as any error, unlike the other methods here
+  // which return just an error string. The caller needs the id: create.tsx attaches
+  // the first why to it immediately, and before that it could not, because this
+  // inserted without .select() and returned nothing to attach to.
+  addHabit: (habit: NewHabit) => Promise<{ id: string | null; error: string | null }>;
   deleteHabit: (id: string) => Promise<string | null>;
   archiveHabit: (id: string) => Promise<string | null>;
   reactivateHabit: (id: string) => Promise<string | null>;
@@ -80,7 +84,7 @@ export const useHabitStore = create<HabitState>((set, get) => ({
   addHabit: async (newHabit) => {
     try {
       const { data: { user } } = await supabase.auth.getUser();
-      if (!user) return 'Not logged in';
+      if (!user) return { id: null, error: 'Not logged in' };
 
       // Authoritative cap check, counted fresh from the database rather than from
       // local state. The home FAB checks before navigating too, but that reads the
@@ -92,31 +96,38 @@ export const useHabitStore = create<HabitState>((set, get) => ({
         .select('id', { count: 'exact', head: true })
         .eq('user_id', user.id)
         .eq('is_active', true);
-      if (countError) return countError.message;
+      if (countError) return { id: null, error: countError.message };
       if ((count ?? 0) >= MAX_ACTIVE_HABITS) {
-        return `You already have ${MAX_ACTIVE_HABITS} active habits. Archive one first.`;
+        return {
+          id: null,
+          error: `You already have ${MAX_ACTIVE_HABITS} active habits. Archive one first.`,
+        };
       }
 
       const currentHabits = get().habits;
       const nextSortOrder = currentHabits.length;
 
-      const { error } = await supabase.from('habits').insert({
-        user_id: user.id,
-        name: newHabit.name,
-        color: newHabit.color,
-        schedule_type: newHabit.schedule_type,
-        scheduled_days: newHabit.scheduled_days,
-        goal_value: newHabit.goal_value,
-        goal_unit: newHabit.goal_unit,
-        sort_order: nextSortOrder,
-      });
+      const { data, error } = await supabase
+        .from('habits')
+        .insert({
+          user_id: user.id,
+          name: newHabit.name,
+          color: newHabit.color,
+          schedule_type: newHabit.schedule_type,
+          scheduled_days: newHabit.scheduled_days,
+          goal_value: newHabit.goal_value,
+          goal_unit: newHabit.goal_unit,
+          sort_order: nextSortOrder,
+        })
+        .select('id')
+        .single();
 
-      if (error) return error.message;
+      if (error) return { id: null, error: error.message };
 
       await get().fetchHabits();
-      return null;
+      return { id: data?.id ?? null, error: null };
     } catch (e: any) {
-      return e.message || 'Failed to create habit';
+      return { id: null, error: e.message || 'Failed to create habit' };
     }
   },
 

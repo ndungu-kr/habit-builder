@@ -13,6 +13,7 @@ import { useRouter } from 'expo-router';
 import { useTheme } from '@/providers/ThemeProvider';
 import { spacing, radii } from '@/theme/spacing';
 import { useHabitStore } from '@/stores/habitStore';
+import { useWhyStore } from '@/stores/whyStore';
 import { IconCheck, IconPlus } from '@/components/Icons';
 import { ScheduleType, Weekday, GoalUnit } from '@/types';
 import HelpTooltip from '@/components/HelpTooltip';
@@ -658,6 +659,7 @@ export default function CreateHabitScreen() {
   const { colors } = useTheme();
   const router = useRouter();
   const addHabit = useHabitStore((s) => s.addHabit);
+  const addWhy = useWhyStore((s) => s.addWhy);
 
   const [step, setStep] = useState(1);
 
@@ -695,7 +697,7 @@ export default function CreateHabitScreen() {
   };
 
   const handleCreate = async () => {
-    const result = await addHabit({
+    const { id, error } = await addHabit({
       name: name.trim(),
       color: selectedColor,
       schedule_type: scheduleType,
@@ -704,11 +706,33 @@ export default function CreateHabitScreen() {
       goal_unit: goalUnit,
     });
 
-    if (result) {
-      Toast.show({ type: 'error', text1: 'Couldn\'t create habit', text2: result });
-    } else {
-      router.back();
+    if (error || !id) {
+      Toast.show({
+        type: 'error',
+        text1: 'Couldn\'t create habit',
+        text2: error ?? 'Please try again',
+      });
+      return;
     }
+
+    // Save the why written in step 4. Until now it was collected, required to advance,
+    // shown back on steps 5 and 6 - and then dropped, so every habit created through
+    // this flow had no reasons at all, which is the one thing the product is built on.
+    // addWhy() marks a habit's first why as featured, which is what we want here.
+    const whyError = await addWhy(id, why.trim(), whyColor);
+
+    if (whyError) {
+      // The habit itself exists, so do not fail the whole flow over this. Say what
+      // happened and let them add the why from habit detail, rather than throwing away
+      // a habit they have just finished configuring.
+      Toast.show({
+        type: 'error',
+        text1: 'Habit created, but your why didn\'t save',
+        text2: whyError,
+      });
+    }
+
+    router.back();
   };
 
   const renderStep = () => {
