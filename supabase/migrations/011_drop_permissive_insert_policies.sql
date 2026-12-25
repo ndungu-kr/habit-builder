@@ -1,0 +1,40 @@
+-- 011: Remove the client INSERT policies on profiles and unified_streaks
+--
+-- These are the two policies that 008 captured from live. They are not needed, and
+-- they were wider than anything that needed them.
+--
+-- Established 2026-12-25 by inspecting the live project:
+--   * profiles and unified_streaks are owned by `postgres`, with force_rls = false,
+--     so the owner bypasses RLS on them.
+--   * `postgres` additionally has bypassrls = true.
+--   * handle_new_user() is SECURITY DEFINER and owned by postgres.
+-- The signup trigger therefore never consults these policies, for two independent
+-- reasons. They were never what made signup work.
+--
+-- No client code inserts into either table either: profileStore and streakStore only
+-- SELECT and UPDATE, and authStore.signUp() just calls supabase.auth.signUp(). Both
+-- rows are created exclusively by the trigger.
+--
+-- What the policies did allow: `WITH CHECK (true)` let any authenticated caller
+-- insert a profiles or unified_streaks row under an arbitrary id. The primary keys
+-- capped the damage - no duplicate row for a user who already has one - but a caller
+-- could still create rows for ids that did not yet have them.
+--
+-- Dropping beats rewriting them as `id = auth.uid()`: zero client inserts is narrower
+-- than owner-scoped client inserts. It also restores 002's original design, which
+-- deliberately gave these two tables only SELECT and UPDATE.
+--
+-- On the 008 -> 011 sequence: 008 creates these and 011 drops them, and that is
+-- deliberate. 008 is a faithful record of what live actually had; 011 is the decision
+-- to remove it. A fresh project running 001-011 ends with no INSERT policy on either
+-- table, matching live once this is applied. Do not collapse the two by editing 008 -
+-- it documents a real state the live project was in.
+--
+-- MUST BE RUN AGAINST LIVE, like 010. Until then live keeps the permissive pair.
+--
+-- If a client-side insert is ever genuinely needed, add it back scoped:
+--   profiles:         WITH CHECK (id = auth.uid())
+--   unified_streaks:  WITH CHECK (user_id = auth.uid())
+
+DROP POLICY IF EXISTS "Allow trigger to create profile" ON profiles;
+DROP POLICY IF EXISTS "Allow trigger to create streak" ON unified_streaks;
