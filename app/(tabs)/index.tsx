@@ -37,6 +37,7 @@ import OdometerNumber from '@/components/OdometerNumber';
 import { AppState } from 'react-native';
 import { useFocusEffect } from 'expo-router';
 import { todayLocal } from '@/utils/date';
+import { MAX_ACTIVE_HABITS } from '@/lib/constants';
 
 // Returns greeting based on time of day
 function getGreeting(): string {
@@ -585,6 +586,26 @@ export default function HomeScreen() {
     return 'unpledged';
   };
 
+  // Friendly pre-check only. The real guard is in habitStore.addHabit(), which
+  // counts active habits in the database before inserting - this reads the client's
+  // habits array, which is [] until fetchHabits() resolves. The point of checking
+  // here is the explanation: the FAB stays visible and says why, rather than
+  // silently vanishing, and offers a route to make room.
+  const handleAddHabit = useCallback(() => {
+    if (habits.length >= MAX_ACTIVE_HABITS) {
+      Alert.alert(
+        'Keeping it focused',
+        `To stay focused, you can have up to ${MAX_ACTIVE_HABITS} active habits. Would you like to archive one to make room?`,
+        [
+          { text: 'Not now', style: 'cancel' },
+          { text: 'Manage habits', onPress: () => router.push('/habits-manage') },
+        ],
+      );
+      return;
+    }
+    router.push('/create');
+  }, [habits.length, router]);
+
   const openSheet = useCallback((habit: Habit) => {
     setSelectedHabit(habit);
     setSheetVisible(true);
@@ -671,7 +692,7 @@ export default function HomeScreen() {
         />
       )}
 
-      <PlusFAB onPress={() => router.push('/create')} />
+      <PlusFAB onPress={handleAddHabit} />
 
       {/* Bottom sheet for habit completion */}
       {selectedHabit && (

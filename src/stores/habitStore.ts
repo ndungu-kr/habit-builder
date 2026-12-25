@@ -1,6 +1,7 @@
 import { create } from 'zustand';
 import { supabase } from '@/lib/supabase';
 import { Habit, ScheduleType, Weekday, GoalUnit } from '@/types';
+import { MAX_ACTIVE_HABITS } from '@/lib/constants';
 
 interface NewHabit {
   name: string;
@@ -80,6 +81,21 @@ export const useHabitStore = create<HabitState>((set, get) => ({
       const { data: { user } } = await supabase.auth.getUser();
       if (!user) return 'Not logged in';
 
+      // Authoritative cap check, counted fresh from the database rather than from
+      // local state. The home FAB checks before navigating too, but that reads the
+      // client's habits array, which can be stale - on a cold start it is still []
+      // until fetchHabits() resolves. The write path is the only place the limit
+      // can actually be guaranteed, so it is enforced here as well.
+      const { count, error: countError } = await supabase
+        .from('habits')
+        .select('id', { count: 'exact', head: true })
+        .eq('user_id', user.id)
+        .eq('is_active', true);
+      if (countError) return countError.message;
+      if ((count ?? 0) >= MAX_ACTIVE_HABITS) {
+        return `You already have ${MAX_ACTIVE_HABITS} active habits. Archive one first.`;
+      }
+
       const currentHabits = get().habits;
       const nextSortOrder = currentHabits.length;
 
@@ -139,7 +155,9 @@ export const useHabitStore = create<HabitState>((set, get) => ({
   reactivateHabit: async (id) => {
     try {
       const activeCount = get().habits.length;
-      if (activeCount >= 5) return 'You already have 5 active habits. Archive one first.';
+      if (activeCount >= MAX_ACTIVE_HABITS) {
+        return `You already have ${MAX_ACTIVE_HABITS} active habits. Archive one first.`;
+      }
 
       const nextSortOrder = activeCount;
 

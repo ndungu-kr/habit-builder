@@ -15,6 +15,7 @@ import { Habit } from '@/types';
 import { Svg, Path, Rect } from 'react-native-svg';
 import Toast from 'react-native-toast-message';
 import { PlainList } from '@/components/PlainList';
+import { MAX_ACTIVE_HABITS } from '@/lib/constants';
 
 // ─── Icons ───
 
@@ -205,7 +206,7 @@ export default function HabitsManageScreen() {
     if (err) Toast.show({ type: 'error', text1: 'Couldn\'t reorder', text2: err });
   };
 
-  const slotsAvailable = 5 - habits.length;
+  const slotsAvailable = MAX_ACTIVE_HABITS - habits.length;
 
   return (
     <View style={{ flex: 1, backgroundColor: colors.bg }}>
@@ -284,7 +285,7 @@ export default function HabitsManageScreen() {
                 textTransform: 'uppercase',
               }}
             >
-              Active · {habits.length} of 5
+              Active · {habits.length} of {MAX_ACTIVE_HABITS}
             </Text>
             <Text
               style={{
@@ -294,7 +295,7 @@ export default function HabitsManageScreen() {
                 marginTop: 3,
               }}
             >
-              Up to 5 active at a time
+              Up to {MAX_ACTIVE_HABITS} active at a time
             </Text>
           </View>
 

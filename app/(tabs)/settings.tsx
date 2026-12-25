@@ -21,6 +21,7 @@ import { Profile } from '@/types';
 import { Svg, Path, Circle, Rect, G } from 'react-native-svg';
 import { Image } from 'expo-image';
 import DateTimePicker from '@react-native-community/datetimepicker';
+import { MAX_ACTIVE_HABITS } from '@/lib/constants';
 
 // ─── Inline icons (from handoff) ───
 
@@ -764,7 +765,7 @@ export default function SettingsScreen() {
               label="Active habits"
               sublabel="Reorder, edit, or archive"
               icon={<ListIcon color={colors.textSecondary} />}
-              trailing={<ValuePill value={`${habits.length} of 5`} colors={colors} />}
+              trailing={<ValuePill value={`${habits.length} of ${MAX_ACTIVE_HABITS}`} colors={colors} />}
               onPress={() => router.push('/habits-manage')}
             />
             <SRow
