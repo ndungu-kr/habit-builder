@@ -3,8 +3,12 @@ import { supabase } from '@/lib/supabase';
 import { HabitWhy } from '@/types';
 import { File } from 'expo-file-system';
 import { manipulateAsync, SaveFormat } from 'expo-image-manipulator';
+import { WHY_IMAGES_BUCKET, whyImagePath, signImagePath, signImagePaths } from '@/lib/storage';
 interface WhyState {
   whysByHabit: Record<string, HabitWhy[]>;
+  // Storage path -> signed URL, refreshed on every fetch. Kept out of HabitWhy so
+  // that type stays a faithful database row.
+  signedUrls: Record<string, string>;
   isLoading: boolean;
   fetchWhysForHabits: (habitIds: string[]) => Promise<void>;
   addWhy: (habitId: string, textContent: string, color: string) => Promise<string | null>;
@@ -17,6 +21,7 @@ interface WhyState {
 
 export const useWhyStore = create<WhyState>((set, get) => ({
   whysByHabit: {},
+  signedUrls: {},
   isLoading: false,
 
   fetchWhysForHabits: async (habitIds) => {
@@ -36,7 +41,10 @@ export const useWhyStore = create<WhyState>((set, get) => ({
       grouped[w.habit_id].push(w);
     });
 
-    set({ whysByHabit: grouped, isLoading: false });
+    // Sign every image path in one request rather than per card
+    const signedUrls = await signImagePaths((data ?? []).map((w: HabitWhy) => w.image_path));
+
+    set({ whysByHabit: grouped, signedUrls, isLoading: false });
   },
 
   addWhy: async (habitId, textContent, color) => {
@@ -93,7 +101,10 @@ export const useWhyStore = create<WhyState>((set, get) => ({
         { compress: 0.6, format: SaveFormat.JPEG }
       );
 
-      const fileName = `${habitId}/${Date.now()}.jpg`;
+      const { data: { user } } = await supabase.auth.getUser();
+      if (!user) return 'Not logged in';
+
+      const fileName = whyImagePath(user.id, habitId);
       const file = new File(manipulated.uri);
       const base64 = await file.base64();
       const binaryString = atob(base64);
@@ -103,13 +114,9 @@ export const useWhyStore = create<WhyState>((set, get) => ({
       }
 
       const { error: uploadError } = await supabase.storage
-        .from('why-images')
+        .from(WHY_IMAGES_BUCKET)
         .upload(fileName, bytes, { contentType: 'image/jpeg' });
       if (uploadError) return uploadError.message;
-
-      const { data: urlData } = supabase.storage
-        .from('why-images')
-        .getPublicUrl(fileName);
 
       const aspectRatio = width / height;
 
@@ -119,7 +126,7 @@ export const useWhyStore = create<WhyState>((set, get) => ({
           habit_id: habitId,
           type: 'image',
           text_content: null,
-          image_url: urlData.publicUrl,
+          image_path: fileName,
           caption: caption || null,
           image_aspect_ratio: aspectRatio,
           color,
@@ -132,11 +139,16 @@ export const useWhyStore = create<WhyState>((set, get) => ({
       if (error) return error.message;
 
       if (data) {
+        // Sign the new path straight away so the card renders without a refetch
+        const signedUrl = await signImagePath(fileName);
         set({
           whysByHabit: {
             ...whysByHabit,
             [habitId]: [...existing, data],
           },
+          signedUrls: signedUrl
+            ? { ...get().signedUrls, [fileName]: signedUrl }
+            : get().signedUrls,
         });
       }
       return null;

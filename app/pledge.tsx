@@ -195,6 +195,7 @@ function PledgeHabit({
 }) {
   const { colors } = useTheme();
   const router = useRouter();
+  const signedUrls = useWhyStore((s) => s.signedUrls);
   const [activeWhyIndex, setActiveWhyIndex] = useState(0);
   const cardWidth = Dimensions.get('window').width - 48;
 
@@ -220,7 +221,8 @@ function PledgeHabit({
     const isLast = index === whys.length - 1;
     const gap = isLast ? 0 : 12;
 
-    if (why.type === 'image' && why.image_url) {
+    if (why.type === 'image' && why.image_path) {
+      const signedUrl = why.image_path ? signedUrls[why.image_path] : undefined;
       const imgRatio = why.image_aspect_ratio || 3 / 4;
       const trimmedCaption = why.caption?.trim();
       return (
@@ -236,7 +238,9 @@ function PledgeHabit({
           accessibilityLabel={trimmedCaption ? `Image why: ${trimmedCaption}` : 'Image why'}
         >
           <Image
-            source={{ uri: why.image_url }}
+            // cacheKey pinned to the stable path, so the disk cache is not thrown
+            // away each time the signed URL rotates.
+            source={{ uri: signedUrl, cacheKey: why.image_path }}
             style={{ width: '100%', aspectRatio: imgRatio, borderRadius: 20 }}
             contentFit="cover"
             cachePolicy="disk"

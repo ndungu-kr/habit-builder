@@ -17,6 +17,7 @@ import { Image } from 'expo-image';
 import * as ImagePicker from 'expo-image-picker';
 import { useTheme } from '@/providers/ThemeProvider';
 import { useProfileStore } from '@/stores/profileStore';
+import { WHY_IMAGES_BUCKET, avatarPath } from '@/lib/storage';
 import { useAuthStore } from '@/stores/authStore';
 import { supabase } from '@/lib/supabase';
 import Toast from 'react-native-toast-message';
@@ -44,7 +45,7 @@ function CameraIcon({ color }: { color: string }) {
 export default function EditProfileScreen() {
   const { colors } = useTheme();
   const router = useRouter();
-  const { profile, updateProfile } = useProfileStore();
+  const { profile, avatarSignedUrl, updateProfile } = useProfileStore();
   const { user } = useAuthStore();
 
   const email = user?.email ?? '';
@@ -52,13 +53,17 @@ export default function EditProfileScreen() {
 
   const [name, setName] = useState(originalName);
   const [saving, setSaving] = useState(false);
-  const [avatarUri, setAvatarUri] = useState<string | null>(profile?.avatar_url ?? null);
+  // Holds whatever should be displayed: the signed URL of the stored avatar, or a
+  // local picker URI once the user chooses a new photo.
+  const [avatarUri, setAvatarUri] = useState<string | null>(avatarSignedUrl);
   const [avatarChanged, setAvatarChanged] = useState(false);
 
   useEffect(() => {
     if (profile?.name) setName(profile.name);
-    if (profile?.avatar_url) setAvatarUri(profile.avatar_url);
-  }, [profile?.name, profile?.avatar_url]);
+    // Only adopt the signed URL while the user has not picked a new photo, so a
+    // re-sign cannot discard their unsaved choice.
+    if (avatarSignedUrl && !avatarChanged) setAvatarUri(avatarSignedUrl);
+  }, [profile?.name, avatarSignedUrl, avatarChanged]);
 
   const hasChanges = name.trim() !== originalName || avatarChanged;
 
@@ -78,7 +83,7 @@ export default function EditProfileScreen() {
     if (!hasChanges || saving) return;
     setSaving(true);
 
-    let newAvatarUrl = profile?.avatar_url ?? null;
+    let newAvatarPath = profile?.avatar_path ?? null;
 
     if (avatarChanged && avatarUri) {
       try {
@@ -96,9 +101,15 @@ export default function EditProfileScreen() {
           bytes[i] = binaryString.charCodeAt(i);
         }
 
-        const fileName = `avatars/${user?.id}_${Date.now()}.jpg`;
+        if (!user) {
+          Toast.show({ type: 'error', text1: 'Couldn\'t upload photo', text2: 'Not signed in' });
+          setSaving(false);
+          return;
+        }
+
+        const fileName = avatarPath(user.id);
         const { error: uploadError } = await supabase.storage
-          .from('why-images')
+          .from(WHY_IMAGES_BUCKET)
           .upload(fileName, bytes, { contentType: 'image/jpeg' });
 
         if (uploadError) {
@@ -107,10 +118,7 @@ export default function EditProfileScreen() {
           return;
         }
 
-        const { data: urlData } = supabase.storage
-          .from('why-images')
-          .getPublicUrl(fileName);
-        newAvatarUrl = urlData.publicUrl;
+        newAvatarPath = fileName;
       } catch (e: any) {
         Toast.show({ type: 'error', text1: 'Couldn\'t upload photo', text2: e.message });
         setSaving(false);
@@ -119,7 +127,7 @@ export default function EditProfileScreen() {
     }
 
     const updates: any = { name: name.trim() };
-    if (avatarChanged) updates.avatar_url = avatarUri ? newAvatarUrl : null;
+    if (avatarChanged) updates.avatar_path = avatarUri ? newAvatarPath : null;
 
     const error = await updateProfile(updates);
     if (error) {

@@ -438,7 +438,7 @@ function Segmented({
 
 function ProfileCard({ colors }: { colors: any }) {
   const { user } = useAuthStore();
-  const { profile } = useProfileStore();
+  const { profile, avatarSignedUrl } = useProfileStore();
 
   const email = user?.email ?? '';
   const name = profile?.name ?? email.split('@')[0] ?? 'User';
@@ -463,9 +463,9 @@ function ProfileCard({ colors }: { colors: any }) {
         gap: 14,
       }}
     >
-      {profile?.avatar_url ? (
+      {avatarSignedUrl ? (
         <Image
-          source={{ uri: profile.avatar_url }}
+          source={{ uri: avatarSignedUrl, cacheKey: profile?.avatar_path ?? undefined }}
           style={{
             width: 56,
             height: 56,

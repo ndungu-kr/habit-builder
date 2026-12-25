@@ -14,7 +14,7 @@ export type GoalUnit =
 export interface Profile {
   id: string;
   name: string | null;
-  avatar_url: string | null;
+  avatar_path: string | null;
   morning_reminder_time: string;
   evening_reminder_time: string;
   afternoon_nudge_enabled: boolean;
@@ -46,7 +46,7 @@ export interface HabitWhy {
   habit_id: string;
   type: WhyType;
   text_content: string | null;
-  image_url: string | null;
+  image_path: string | null;
   caption: string | null;
   image_aspect_ratio: number | null;
   is_featured: boolean;

@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import FadeInView from '@/components/FadeInView';
 import AnimatedPressable from '@/components/AnimatedPressable';
 import {
@@ -16,6 +16,7 @@ import { useLocalSearchParams, useRouter } from 'expo-router';
 import { Image } from 'expo-image';
 import { useTheme } from '@/providers/ThemeProvider';
 import { useWhyStore } from '@/stores/whyStore';
+import { signImagePath } from '@/lib/storage';
 import Toast from 'react-native-toast-message';
 import Svg, { Path } from 'react-native-svg';
 
@@ -46,7 +47,7 @@ export default function WhyDetailScreen() {
     habitId: string;
     type: string;
     textContent: string;
-    imageUrl: string;
+    imagePath: string;
     caption: string;
     color: string;
     aspectRatio: string;
@@ -55,7 +56,28 @@ export default function WhyDetailScreen() {
   const whyId = params.whyId || '';
   const habitId = params.habitId || '';
   const type = params.type || 'text';
-  const imageUrl = params.imageUrl || '';
+  // Route params carry the storage path, never a signed URL - a URL would be long,
+  // and putting a token in navigation state is the wrong place for it.
+  const imagePath = params.imagePath || '';
+
+  // Normally already signed by whyStore when habit-detail loaded; sign on demand as
+  // a fallback so a cold start or deep link still shows the image.
+  const storeSignedUrl = useWhyStore((s) => (imagePath ? s.signedUrls[imagePath] : undefined));
+  const [signedUrl, setSignedUrl] = useState<string | null>(storeSignedUrl ?? null);
+
+  useEffect(() => {
+    if (storeSignedUrl) {
+      setSignedUrl(storeSignedUrl);
+      return;
+    }
+    if (!imagePath) return;
+
+    let cancelled = false;
+    signImagePath(imagePath).then((url) => {
+      if (!cancelled) setSignedUrl(url);
+    });
+    return () => { cancelled = true; };
+  }, [imagePath, storeSignedUrl]);
   const initialColor = params.color || colors.whyCardColors[0];
 
   const [text, setText] = useState(params.textContent || '');
@@ -136,12 +158,12 @@ export default function WhyDetailScreen() {
         contentContainerStyle={styles.content}
         keyboardShouldPersistTaps="handled"
       >
-        {type === 'image' && imageUrl ? (
+        {type === 'image' && imagePath ? (
           <>
             <FadeInView delay={0} slideDistance={0}>
             <View style={styles.imageWrap}>
               <Image
-                source={{ uri: imageUrl }}
+                source={{ uri: signedUrl ?? undefined, cacheKey: imagePath }}
                 style={[styles.fullImage, { aspectRatio: Number(params.aspectRatio) || 3 / 4 }]}
                 contentFit="cover"
                 cachePolicy="disk"

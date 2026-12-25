@@ -164,7 +164,12 @@ const heroStyles = StyleSheet.create({
 // ── Why Card ──
 
 function WhyCardInner({ why, featured }: { why: HabitWhy; featured: boolean }) {
-  if (why.type === 'image' && why.image_url) {
+  // Signed URLs are held in the store, keyed by storage path, and re-signed on
+  // every fetch. Undefined simply means not signed yet or signing failed, which
+  // leaves a gap in the grid rather than breaking the screen.
+  const signedUrl = useWhyStore((s) => (why.image_path ? s.signedUrls[why.image_path] : undefined));
+
+  if (why.type === 'image' && why.image_path) {
     const trimmedCaption = why.caption?.trim();
     return (
       <View
@@ -177,7 +182,9 @@ function WhyCardInner({ why, featured }: { why: HabitWhy; featured: boolean }) {
           </View>
         )}
         <Image
-          source={{ uri: why.image_url }}
+          // cacheKey pinned to the stable path so the disk cache survives the
+          // signed URL rotating every hour.
+          source={{ uri: signedUrl, cacheKey: why.image_path }}
           style={{
             width: '100%',
             aspectRatio: why.image_aspect_ratio || 3 / 4,
@@ -656,7 +663,7 @@ export default function HabitDetailScreen() {
                       habitId,
                       type: w.type,
                       textContent: w.text_content || '',
-                      imageUrl: w.image_url || '',
+                      imagePath: w.image_path || '',
                       caption: w.caption || '',
                       color: w.color,
                       aspectRatio: String(w.image_aspect_ratio || 0.75),
