@@ -666,7 +666,7 @@ export default function HomeScreen() {
                 eveningReminderTime={profile?.evening_reminder_time}
                 onCheckIn={() => router.push('/checkin')}
               />
-            ) : null
+            ) : undefined
           }
         />
       )}

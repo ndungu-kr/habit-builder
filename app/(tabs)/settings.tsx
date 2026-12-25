@@ -938,7 +938,7 @@ export default function SettingsScreen() {
         visible={deleteAccountOpen}
         transparent
         animationType="fade"
-        onRequestClose={() => !deletingAccount && setDeleteAccountOpen(false)}
+        onRequestClose={() => { if (!deletingAccount) setDeleteAccountOpen(false); }}
       >
         <View style={{ flex: 1, backgroundColor: 'rgba(0,0,0,0.55)', justifyContent: 'center', paddingHorizontal: 24 }}>
           <Pressable

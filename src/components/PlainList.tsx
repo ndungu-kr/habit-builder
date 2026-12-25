@@ -6,7 +6,7 @@ import { View, ViewStyle, StyleProp } from 'react-native';
 // "VirtualizedLists nested inside plain ScrollViews" warning (and the broken
 // drag-preview positioning it causes) when DraxList sits inside a ScrollView.
 // Safe for small lists (< ~20 items) where virtualization overhead isn't worth it.
-export const PlainList = React.forwardRef<View, {
+export const PlainList = React.forwardRef<React.ComponentRef<typeof View>, {
   data: any[];
   renderItem: (info: { item: any; index: number }) => React.ReactNode;
   keyExtractor: (item: any, index: number) => string;

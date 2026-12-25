@@ -26,7 +26,7 @@ function HelpTrigger({
   onLayout?: (x: number, y: number, width: number, height: number) => void;
 }) {
   const { colors } = useTheme();
-  const ref = useRef<View>(null);
+  const ref = useRef<React.ComponentRef<typeof View>>(null);
 
   const handlePress = () => {
     if (onLayout && ref.current) {
